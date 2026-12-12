@@ -1,0 +1,3 @@
+# Thư viện Python cho network/ (Mininet và Open vSwitch cài bằng apt, xem README.md)
+PyYAML>=6.0
+pytest>=7.0
