@@ -36,7 +36,10 @@ export function Main({ items }: MainProps) {
       <SidebarGroupContent>
         <SidebarMenu>
           {items.map((item) => {
-            const isActive = currentPath === item.path
+            const [targetPath, targetHash] = item.path.split("#")
+            const isActive =
+              currentPath === targetPath &&
+              (!targetHash || window.location.hash === `#${targetHash}`)
 
             return (
               <SidebarMenuItem key={item.title}>
@@ -45,7 +48,11 @@ export function Main({ items }: MainProps) {
                   isActive={isActive}
                   asChild
                 >
-                  <RouterLink to={item.path} onClick={handleMenuClick}>
+                  <RouterLink
+                    to={targetPath || "/"}
+                    hash={targetHash}
+                    onClick={handleMenuClick}
+                  >
                     <item.icon />
                     <span>{item.title}</span>
                   </RouterLink>
