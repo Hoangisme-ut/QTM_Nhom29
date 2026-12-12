@@ -1,0 +1,172 @@
+# Chính sách ACL/firewall giữa các zone (VLAN) - áp dụng trên router/firewall r1.
+#
+# Nguyên tắc:
+#   1. Mặc định CHẶN mọi lưu lượng giữa các VLAN (default deny), chỉ mở đúng cái cần.
+#   2. Stateful: gói trả lời của kết nối đã được phép (ESTABLISHED,RELATED) luôn được đi.
+#   3. Luật xét TỪ TRÊN XUỐNG, gặp luật khớp đầu tiên thì dừng (giống pfSense/iptables).
+#   4. Lưu lượng trong cùng VLAN đi ở tầng 2 qua switch, KHÔNG qua firewall.
+#
+# src / dst nhận: tên zone (users, servers, backup, quarantine, mgmt), tên host (pc01...),
+#                 một IP/CIDR, hoặc "any". Có thể là một danh sách.
+# proto: tcp | udp | icmp | any, hoặc danh sách [tcp, udp]. ports chỉ dùng với tcp/udp.
+
+default_action: drop
+stateful: true
+log_drops: true          # ghi log gói bị chặn (prefix "QTM-DROP"), làm bằng chứng cho SOC
+
+forward_rules:
+  # ---- VLAN 40 QUARANTINE: đặt TRƯỚC mọi luật khác để không luật rộng nào mở được ----
+  - id: Q01
+    desc: Máy bị cô lập vẫn gửi telemetry/nhận lệnh từ backend SOC
+    src: quarantine
+    dst: soc01
+    proto: tcp
+    ports: [8000]
+    action: accept
+  - id: Q02
+    desc: Máy quản trị SSH vào máy bị cô lập để điều tra
+    src: adm01
+    dst: quarantine
+    proto: tcp
+    ports: [22]
+    action: accept
+  - id: Q03
+    desc: Chặn mọi lưu lượng ĐI RA từ VLAN cô lập
+    src: quarantine
+    dst: any
+    proto: any
+    action: drop
+  - id: Q04
+    desc: Chặn mọi lưu lượng ĐI VÀO VLAN cô lập
+    src: any
+    dst: quarantine
+    proto: any
+    action: drop
+
+  # ---- VLAN 30 BACKUP: chỉ mô hình PULL, không ai được đẩy/ghi vào backup ----
+  - id: B01
+    desc: Backup server kéo (pull) dữ liệu từ File Server
+    src: bk01
+    dst: fs01
+    proto: tcp
+    ports: [22, 445]
+    action: accept
+  - id: B02
+    desc: Máy quản trị quản lý backup (SSH, MinIO API/console)
+    src: adm01
+    dst: bk01
+    proto: tcp
+    ports: [22, 9000, 9001]
+    action: accept
+  - id: B03
+    desc: Agent trên backup server gửi sự kiện về SOC
+    src: backup
+    dst: soc01
+    proto: tcp
+    ports: [8000]
+    action: accept
+  - id: B04
+    desc: Chặn tường minh users/servers truy cập backup (ransomware không chạm được bản sao lưu)
+    src: [users, servers]
+    dst: backup
+    proto: any
+    action: drop
+
+  # ---- VLAN 10 USERS ----
+  - id: U01
+    desc: Máy trạm truy cập thư mục chia sẻ SMB trên File Server
+    src: users
+    dst: fs01
+    proto: tcp
+    ports: [445]
+    action: accept
+  - id: U02
+    desc: Máy trạm phân giải DNS
+    src: [users, backup, mgmt]
+    dst: dc01
+    proto: [tcp, udp]
+    ports: [53]
+    action: accept
+  - id: U03
+    desc: Agent trên máy trạm/máy chủ gửi sự kiện về backend SOC (REST/WebSocket)
+    src: [users, servers]
+    dst: soc01
+    proto: tcp
+    ports: [8000]
+    action: accept
+  - id: U04
+    desc: Ping chẩn đoán từ máy trạm tới máy chủ
+    src: users
+    dst: servers
+    proto: icmp
+    action: accept
+
+  # ---- VLAN 50 MGMT/SOC ----
+  - id: M01
+    desc: Quản trị từ xa mọi zone (SSH) và ping
+    src: mgmt
+    dst: [users, servers, backup]
+    proto: tcp
+    ports: [22]
+    action: accept
+  - id: M02
+    desc: Ping từ zone quản trị tới mọi zone (trừ quarantine, đã chặn ở Q04)
+    src: mgmt
+    dst: any
+    proto: icmp
+    action: accept
+
+# Lưu lượng gửi tới chính router/firewall (ping gateway, quản trị firewall).
+router_input_rules:
+  - id: R01
+    desc: Ping gateway của VLAN mình (trừ quarantine)
+    src: [users, servers, backup, mgmt]
+    dst: any
+    proto: icmp
+    action: accept
+  - id: R02
+    desc: Chỉ zone quản trị được SSH/HTTPS vào firewall
+    src: mgmt
+    dst: any
+    proto: tcp
+    ports: [22, 443]
+    action: accept
+
+# Kịch bản kiểm chứng. Chạy: sudo python3 network/topology.py --test
+#   phase "baseline": trạng thái bình thường
+#   phase "isolated": sau khi cô lập pc01 sang VLAN 40 (mô phỏng phản ứng khi phát hiện ransomware)
+#   phase "released": sau khi đưa pc01 về lại VLAN 10
+# expect: allow | deny. dst có thể là tên host hoặc IP (vd gateway).
+tests:
+  baseline:
+    - {id: T01, src: pc01, dst: fs01, proto: icmp, expect: allow, desc: "PC-01 ping File Server"}
+    - {id: T02, src: pc01, dst: fs01, proto: tcp, port: 445, expect: allow, desc: "PC-01 → File Server SMB"}
+    - {id: T03, src: pc01, dst: fs01, proto: tcp, port: 22, expect: deny, desc: "PC-01 → File Server SSH"}
+    - {id: T04, src: pc01, dst: dc01, proto: tcp, port: 53, expect: allow, desc: "PC-01 → DNS"}
+    - {id: T05, src: pc01, dst: bk01, proto: icmp, expect: deny, desc: "PC-01 ping Backup"}
+    - {id: T06, src: pc01, dst: bk01, proto: tcp, port: 22, expect: deny, desc: "PC-01 → Backup SSH"}
+    - {id: T07, src: pc01, dst: bk01, proto: tcp, port: 9000, expect: deny, desc: "PC-01 → Backup MinIO"}
+    - {id: T08, src: fs01, dst: bk01, proto: tcp, port: 9000, expect: deny, desc: "File Server không đẩy được vào Backup"}
+    - {id: T09, src: bk01, dst: fs01, proto: tcp, port: 445, expect: allow, desc: "Backup kéo dữ liệu từ File Server"}
+    - {id: T10, src: pc01, dst: soc01, proto: tcp, port: 8000, expect: allow, desc: "Agent PC-01 → backend SOC"}
+    - {id: T11, src: fs01, dst: soc01, proto: tcp, port: 8000, expect: allow, desc: "Agent File Server → backend SOC"}
+    - {id: T12, src: pc01, dst: adm01, proto: tcp, port: 22, expect: deny, desc: "PC-01 không vào được zone quản trị"}
+    - {id: T13, src: fs01, dst: pc01, proto: tcp, port: 445, expect: deny, desc: "Server không mở kết nối ngược vào máy trạm"}
+    - {id: T14, src: adm01, dst: fs01, proto: tcp, port: 22, expect: allow, desc: "Quản trị SSH File Server"}
+    - {id: T15, src: adm01, dst: bk01, proto: tcp, port: 22, expect: allow, desc: "Quản trị SSH Backup"}
+    - {id: T16, src: pc02, dst: pc03, proto: icmp, expect: allow, desc: "Cùng VLAN 10 (tầng 2)"}
+    - {id: T17, src: pc01, dst: 10.10.10.1, proto: icmp, expect: allow, desc: "PC-01 ping gateway"}
+    - {id: T18, src: pc01, dst: 10.10.10.1, proto: tcp, port: 22, expect: deny, desc: "PC-01 SSH vào firewall"}
+  isolated:
+    - {id: I01, src: pc01, dst: fs01, proto: tcp, port: 445, expect: deny, desc: "Máy cô lập → File Server SMB (chặn lây lan)"}
+    - {id: I02, src: pc01, dst: fs01, proto: icmp, expect: deny, desc: "Máy cô lập ping File Server"}
+    - {id: I03, src: pc01, dst: bk01, proto: tcp, port: 22, expect: deny, desc: "Máy cô lập → Backup"}
+    - {id: I04, src: pc01, dst: pc02, proto: icmp, expect: deny, desc: "Máy cô lập → máy trạm khác"}
+    - {id: I05, src: pc02, dst: pc01, proto: tcp, port: 445, expect: deny, desc: "Máy trạm khác → máy cô lập"}
+    - {id: I06, src: pc01, dst: soc01, proto: tcp, port: 8000, expect: allow, desc: "Máy cô lập vẫn gửi telemetry về SOC"}
+    - {id: I07, src: adm01, dst: pc01, proto: tcp, port: 22, expect: allow, desc: "Quản trị SSH vào máy cô lập để điều tra"}
+    - {id: I08, src: pc01, dst: 10.10.40.1, proto: icmp, expect: deny, desc: "Máy cô lập ping gateway"}
+    - {id: I09, src: pc02, dst: fs01, proto: tcp, port: 445, expect: allow, desc: "Máy trạm khác vẫn làm việc bình thường"}
+  released:
+    - {id: L01, src: pc01, dst: fs01, proto: tcp, port: 445, expect: allow, desc: "PC-01 trở lại VLAN 10, truy cập lại SMB"}
+    - {id: L02, src: pc01, dst: bk01, proto: tcp, port: 22, expect: deny, desc: "Vẫn không chạm được Backup"}
