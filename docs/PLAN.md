@@ -1,6 +1,6 @@
 # RansomShield Lab — Kế hoạch database và API tuần 1
 
-**Trạng thái đề xuất, chờ duyệt trước khi triển khai.** Thiết kế dựa trên [RansomShield_Lab.md](RansomShield_Lab.md), đặc biệt là ERD ở mục 9.1 và hợp đồng sự kiện ở mục 10.1.
+**Đã duyệt cho tuần 1.** Thiết kế dựa trên [RansomShield_Lab.md](RansomShield_Lab.md), đặc biệt là ERD ở mục 9.1 và hợp đồng sự kiện ở mục 10.1.
 
 ## Quy ước dữ liệu
 
@@ -27,9 +27,9 @@ Các cột dùng chung ở trên áp dụng cho từng dòng. Ký hiệu `→` c
 | `incidents` | `code`, `simulation_run_id → simulation_runs`, `device_id → devices`, `title TEXT`, `status TEXT`, `risk_score SMALLINT`, `severity TEXT` | Trạng thái thuộc `OPEN, RESOLVED`. Kiểm tra cặp điểm và mức độ theo mục 6.1. |
 | `alerts` | `code`, `event_id → events`, `incident_id? → incidents`, `message TEXT`, `risk_score SMALLINT`, `severity TEXT` | Kiểm tra cặp điểm và mức độ theo mục 6.1. Cho phép tạo cảnh báo trước khi mở sự cố. |
 | `security_policies` | `code`, `name TEXT`, `defense_level SMALLINT`, `enabled BOOLEAN DEFAULT true` | Level 0–3. Nhiều chính sách có thể áp dụng cùng một level. |
-| `response_actions` | `code`, `incident_id → incidents`, `policy_id → security_policies`, `device_id → devices`, `action_type TEXT`, `status TEXT` | Hành động mẫu thuộc `ISOLATE, RELEASE, RESTORE`. Trạng thái thuộc `PENDING, COMPLETED, FAILED`. |
+| `response_actions` | `code`, `incident_id? → incidents`, `policy_id? → security_policies`, `device_id → devices`, `action_type TEXT`, `status TEXT` | Cô lập thủ công có thể bỏ trống cả sự cố và chính sách. Hành động mẫu thuộc `ISOLATE, RELEASE, RESTORE`. Trạng thái thuộc `PENDING, COMPLETED, FAILED`. |
 | `backups` | `code`, `file_asset_id → file_assets`, `version INTEGER`, `sha256 TEXT`, `status TEXT` | Phiên bản dương và duy nhất theo file. Checksum gồm đúng 64 ký tự hex thường. Trạng thái thuộc `AVAILABLE, RESTORED`. |
-| `audit_logs` | `user_id → users`, `action TEXT`, `target_code TEXT?` | `action` có nội dung. Mã đối tượng là ảnh chụp định danh để đọc lại lịch sử quản trị. |
+| `audit_logs` | `user_id? → users`, `actor_type TEXT`, `action TEXT`, `target_code TEXT?` | `actor_type` thuộc `USER, SYSTEM`. USER cần `user_id`, SYSTEM có `user_id` rỗng. `action` có nội dung. Mã đối tượng là ảnh chụp định danh để đọc lại lịch sử quản trị. |
 
 **Điểm rủi ro.** Một ràng buộc trên mỗi bảng `alerts` và `incidents` ghép điểm 0–29 với LOW, 30–59 với MEDIUM, 60–79 với HIGH và 80–100 với CRITICAL. Các khoảng bao gồm cả hai đầu.
 
@@ -54,12 +54,12 @@ Nhãn đánh giá chỉ lưu ở `scenarios.evaluation_label`. Hợp đồng eve
 
 ## Giả định
 
-- Mục 2.1 định danh sáu thiết bị có IP cụ thể. Fixture dùng PC-01 (.10) và PC-02 (.11) trên 192.168.10.0/24, File Server (192.168.20.10), Security Server (192.168.20.20), Backup Server (192.168.30.10) và Admin PC (192.168.50.10). Quarantine là vùng 192.168.40.0/24. Firewall được mô tả trong topology ở vai trò gateway logic vì tài liệu chưa ấn định IP từng giao diện.
-- Mục 5.2 mô tả mục đích từng kịch bản. Chọn SC01 và SC02 làm phiên bình thường, trong đó SC02 kiểm tra cảnh báo nhầm. SC03–SC08 mang nhãn bất thường ở cấp phiên. Level 0–3 lần lượt là No Protection, Detection Only, Detection & Prevention và Full Protection.
+- Mục 2.1 định danh sáu thiết bị có IP cụ thể. Fixture dùng PC-01 (.10) và PC-02 (.11) trên 192.168.10.0/24, File Server (192.168.20.10), Security Server (192.168.20.20), Backup Server (192.168.30.10) và Admin PC (192.168.50.10). Quarantine là vùng 192.168.40.0/24. VLAN 50 dùng mã ADMIN_NETWORK và subnet 192.168.50.0/24. PC-03 chỉ xuất hiện ở hình minh họa mục 7.1, chưa được gán IP ở mục 2.1 nên danh mục mẫu giữ sáu thiết bị. Firewall được mô tả trong topology ở vai trò gateway logic vì tài liệu chưa ấn định IP từng giao diện.
+- Mục 5.2 mô tả mục đích từng kịch bản. Chọn SC01 và SC02 làm phiên bình thường, trong đó SC02 kiểm tra cảnh báo nhầm. SC03–SC08 mang nhãn bất thường. Nhãn hiện chỉ lưu ở cấp kịch bản, đủ để đánh giá theo phiên. Level 0–3 lần lượt là No Protection, Detection Only, Detection & Prevention và Full Protection.
 - Mục 10.2 quy định đường dẫn và phương thức. Với các body chưa quy định, dùng mã nghiệp vụ cho thiết bị, phiên và bản sao lưu. Các thao tác trả xác nhận mẫu cố định. WebSocket gửi ba event JSON cách nhau một giây rồi giữ kết nối đến khi client đóng.
 - Mười chỉ số ở mục 11.1 dùng phần trăm cho các tỷ lệ và CPU overhead, giây cho MTTD/MTTC/MTTR, số thiết bị cho Network Impact và MiB cho RAM overhead. Response mang `is_sample: true` và ghi chú “không phải kết quả đo thực tế”.
 - `GET /health` là đường dẫn vận hành ngoài danh sách mục 10.2. Ẩn đường dẫn này khỏi OpenAPI để Swagger hiển thị đúng 15 thao tác REST. Dùng health check để xác nhận kết nối PostgreSQL. Các router nghiệp vụ dùng chung module dữ liệu mẫu.
-- Repo hiện có bộ Compose, lịch sử Alembic và backend mẫu. Dành riêng volume PostgreSQL, project Compose và lịch sử migration cho lab. Khai báo `COMPOSE_FILE=docker-compose.yml` trong môi trường mẫu để lệnh `docker compose up` chọn đúng cấu hình khi dùng môi trường lab. Với checkout đang có `.env`, dùng lệnh chỉ đích danh file ở phần kiểm tra.
+- Chuyển template FastAPI thành backend của lab. Dùng một `docker-compose.yml` ở gốc và một chuỗi Alembic bắt đầu từ revision đầu. Lệnh `docker compose up` dùng cấu hình mặc định của thư mục.
 - Đếm 15 bảng nghiệp vụ trong schema của lab. `alembic_version` là bảng quản lý revision, được loại khỏi phép đếm. Sau downgrade về base, tập bảng nghiệp vụ phải rỗng.
 
 ## Các bước sau khi duyệt
@@ -67,4 +67,4 @@ Nhãn đánh giá chỉ lưu ở `scenarios.evaluation_label`. Hợp đồng eve
 1. **Docker.** Tạo cấu hình hai service `api` và `db` (PostgreSQL 16), volume riêng và healthcheck bằng `pg_isready`. API chờ DB healthy, chạy `alembic upgrade head` rồi khởi động Uvicorn. Commit riêng phần môi trường.
 2. **Database.** Viết model SQLAlchemy 2.0 kiểu `Mapped`, kết nối bằng psycopg 3 và tạo revision Alembic thuận/nghịch. Viết `docs/Database.md` với từ điển cột và ERD Mermaid khớp các FK. Commit riêng phần schema.
 3. **API.** Tạo router FastAPI, schema Pydantic, module dữ liệu mẫu và handler WebSocket. Đối chiếu từng phương thức và đường dẫn với mục 10.2. Token đăng nhập là hằng mẫu. Isolate, release, start, stop, reset và restore trả dữ liệu mẫu. Viết `docs/API.md` với request, response và chiều gửi/nhận WS. Commit riêng phần API.
-4. **Kiểm tra.** Khởi động bằng `docker compose -p ransomshield-lab -f docker-compose.yml up -d --build`. Kiểm tra trạng thái hai service, HTTP 200 của `/health` và tập 15 thao tác REST trên OpenAPI. Chạy vòng `upgrade head → downgrade base → upgrade head` trên PostgreSQL thử nghiệm có volume riêng. Pytest đối chiếu tên của cả 15 bảng sau migration, gọi đủ 15 REST bằng TestClient và đọc đủ chuỗi event qua `websocket_connect`. Commit riêng phần kiểm thử và báo cáo kết quả thực chạy.
+4. **Kiểm tra.** Khởi động bằng `docker compose up -d --build`. Kiểm tra trạng thái hai service, HTTP 200 của `/health` và tập 15 thao tác REST trên OpenAPI. Chạy vòng `upgrade head → downgrade base → upgrade head` trên cơ sở dữ liệu thử nghiệm rỗng trong PostgreSQL của stack. Pytest đối chiếu tên của cả 15 bảng sau migration, gọi đủ 15 REST bằng TestClient và đọc đủ chuỗi event qua `websocket_connect`. Commit riêng phần kiểm thử và báo cáo kết quả thực chạy.
