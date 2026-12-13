@@ -1,14 +1,31 @@
 from fastapi import APIRouter
 
-from app.api.routes import items, login, private, users, utils
-from app.core.config import settings
+from app.api import (
+    alerts,
+    auth,
+    backups,
+    devices,
+    events,
+    incidents,
+    network,
+    recovery,
+    reports,
+    scenarios,
+    simulation,
+)
 
-api_router = APIRouter()
-api_router.include_router(login.router)
-api_router.include_router(users.router)
-api_router.include_router(utils.router)
-api_router.include_router(items.router)
-
-
-if settings.FASTAPI_ENV == "development":
-    api_router.include_router(private.router)
+api_router = APIRouter(prefix="/api")
+for module in (
+    auth,
+    devices,
+    network,
+    scenarios,
+    simulation,
+    events,
+    alerts,
+    incidents,
+    backups,
+    recovery,
+    reports,
+):
+    api_router.include_router(module.router)
