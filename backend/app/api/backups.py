@@ -7,7 +7,9 @@ router = APIRouter(tags=["backups"])
 
 
 @router.post("/backups")
-def create_backup(request: s.FileRef = Body(examples=[{"file_id": data.BACKUP.file_id}])) -> s.BackupResult:
+def create_backup(
+    request: s.FileRef = Body(examples=[{"file_id": data.BACKUP.file_id}]),
+) -> s.BackupResult:
     if request.file_id != data.BACKUP.file_id:
         raise HTTPException(404, "Unknown sample backup asset")
     return data.BACKUP

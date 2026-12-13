@@ -79,7 +79,9 @@ TOPOLOGY = s.Topology(
     zones=ZONES,
     devices=DEVICES,
     gateway="FIREWALL",
-    links=[s.Link(source=device.device_id, destination="FIREWALL") for device in DEVICES],
+    links=[
+        s.Link(source=device.device_id, destination="FIREWALL") for device in DEVICES
+    ],
 )
 
 SCENARIOS = [

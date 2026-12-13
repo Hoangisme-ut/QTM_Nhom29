@@ -12,9 +12,21 @@ from app.core.config import settings
 
 
 TABLES = {
-    "users", "roles", "devices", "network_zones", "network_links", "file_assets",
-    "events", "alerts", "incidents", "security_policies", "scenarios",
-    "simulation_runs", "response_actions", "backups", "audit_logs",
+    "users",
+    "roles",
+    "devices",
+    "network_zones",
+    "network_links",
+    "file_assets",
+    "events",
+    "alerts",
+    "incidents",
+    "security_policies",
+    "scenarios",
+    "simulation_runs",
+    "response_actions",
+    "backups",
+    "audit_logs",
 }
 
 
@@ -30,26 +42,41 @@ def test_initial_migration_round_trip():
         )
 
     with psycopg.connect(
-        host=url.host, port=url.port, user=url.username, password=url.password,
-        dbname="postgres", autocommit=True,
+        host=url.host,
+        port=url.port,
+        user=url.username,
+        password=url.password,
+        dbname="postgres",
+        autocommit=True,
     ) as admin:
         identifier = sql.Identifier(database)
         admin.execute(sql.SQL("CREATE DATABASE {}").format(identifier))
         engine = create_engine(url.set(database=database))
         try:
             alembic("upgrade", "head")
-            assert set(inspect(engine).get_table_names()) == TABLES | {"alembic_version"}
+            assert set(inspect(engine).get_table_names()) == TABLES | {
+                "alembic_version"
+            }
             alembic("check")
             with engine.begin() as connection:
-                connection.execute(text(
-                    "INSERT INTO audit_logs (actor_type, action) VALUES ('SYSTEM', 'RESET')"
-                ))
-            nulls = {c["name"]: c["nullable"] for c in inspect(engine).get_columns("response_actions")}
-            assert nulls["incident_id"] and nulls["policy_id"] and not nulls["device_id"]
+                connection.execute(
+                    text(
+                        "INSERT INTO audit_logs (actor_type, action) VALUES ('SYSTEM', 'RESET')"
+                    )
+                )
+            nulls = {
+                c["name"]: c["nullable"]
+                for c in inspect(engine).get_columns("response_actions")
+            }
+            assert (
+                nulls["incident_id"] and nulls["policy_id"] and not nulls["device_id"]
+            )
             alembic("downgrade", "base")
             assert set(inspect(engine).get_table_names()) == {"alembic_version"}
             alembic("upgrade", "head")
-            assert set(inspect(engine).get_table_names()) == TABLES | {"alembic_version"}
+            assert set(inspect(engine).get_table_names()) == TABLES | {
+                "alembic_version"
+            }
         finally:
             engine.dispose()
             admin.execute(sql.SQL("DROP DATABASE {}").format(identifier))

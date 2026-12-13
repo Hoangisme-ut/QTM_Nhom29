@@ -7,5 +7,7 @@ router = APIRouter(tags=["events"])
 
 
 @router.post("/events")
-def receive_event(event: s.Event = Body(examples=[data.EVENTS[0].model_dump(mode="json")])) -> s.EventReceipt:
+def receive_event(
+    event: s.Event = Body(examples=[data.EVENTS[0].model_dump(mode="json")]),
+) -> s.EventReceipt:
     return data.RECEIPT.model_copy(update={"event_id": event.event_id})

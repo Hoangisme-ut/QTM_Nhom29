@@ -2,8 +2,19 @@ from datetime import datetime
 from ipaddress import IPv4Address, IPv4Network, IPv6Address, IPv6Network
 
 from sqlalchemy import (
-    BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Identity,
-    Index, Integer, SmallInteger, Text, UniqueConstraint, func, text,
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Identity,
+    Index,
+    Integer,
+    SmallInteger,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import CIDR, INET
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -17,7 +28,9 @@ class Record(Base):
     __abstract__ = True
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
@@ -35,9 +48,7 @@ class Role(Record):
 
 class User(Record):
     __tablename__ = "users"
-    __table_args__ = (
-        Index("ix_users_role_id", "role_id"),
-    )
+    __table_args__ = (Index("ix_users_role_id", "role_id"),)
 
     username: Mapped[str] = mapped_column(Text, unique=True)
     password_hash: Mapped[str] = mapped_column(Text)
@@ -49,7 +60,9 @@ class NetworkZone(Record):
     __tablename__ = "network_zones"
     __table_args__ = (
         CheckConstraint("btrim(code) <> ''", name="ck_network_zones_code_present"),
-        CheckConstraint("vlan_id BETWEEN 1 AND 4094", name="ck_network_zones_vlan_range"),
+        CheckConstraint(
+            "vlan_id BETWEEN 1 AND 4094", name="ck_network_zones_vlan_range"
+        ),
     )
 
     code: Mapped[str] = mapped_column(Text, unique=True)
@@ -62,7 +75,9 @@ class Device(Record):
     __tablename__ = "devices"
     __table_args__ = (
         CheckConstraint("btrim(code) <> ''", name="ck_devices_code_present"),
-        CheckConstraint("status IN ('ONLINE', 'OFFLINE', 'ISOLATED')", name="ck_devices_status"),
+        CheckConstraint(
+            "status IN ('ONLINE', 'OFFLINE', 'ISOLATED')", name="ck_devices_status"
+        ),
         Index("ix_devices_zone_id", "zone_id"),
     )
 
@@ -76,21 +91,34 @@ class Device(Record):
 class NetworkLink(Record):
     __tablename__ = "network_links"
     __table_args__ = (
-        CheckConstraint("source_device_id <> destination_device_id", name="ck_network_links_distinct_devices"),
-        UniqueConstraint("source_device_id", "destination_device_id", name="uq_network_links_source_device_id_destination_device_id"),
+        CheckConstraint(
+            "source_device_id <> destination_device_id",
+            name="ck_network_links_distinct_devices",
+        ),
+        UniqueConstraint(
+            "source_device_id",
+            "destination_device_id",
+            name="uq_network_links_source_device_id_destination_device_id",
+        ),
         Index("ix_network_links_destination_device_id", "destination_device_id"),
     )
 
     source_device_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("devices.id"))
-    destination_device_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("devices.id"))
+    destination_device_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("devices.id")
+    )
 
 
 class FileAsset(Record):
     __tablename__ = "file_assets"
     __table_args__ = (
         CheckConstraint("btrim(code) <> ''", name="ck_file_assets_code_present"),
-        CheckConstraint("status IN ('AVAILABLE', 'UNAVAILABLE')", name="ck_file_assets_status"),
-        UniqueConstraint("device_id", "virtual_path", name="uq_file_assets_device_id_virtual_path"),
+        CheckConstraint(
+            "status IN ('AVAILABLE', 'UNAVAILABLE')", name="ck_file_assets_status"
+        ),
+        UniqueConstraint(
+            "device_id", "virtual_path", name="uq_file_assets_device_id_virtual_path"
+        ),
     )
 
     code: Mapped[str] = mapped_column(Text, unique=True)
@@ -104,7 +132,10 @@ class Scenario(Record):
     __tablename__ = "scenarios"
     __table_args__ = (
         CheckConstraint("btrim(code) <> ''", name="ck_scenarios_code_present"),
-        CheckConstraint("evaluation_label IN ('NORMAL', 'ABNORMAL')", name="ck_scenarios_evaluation_label"),
+        CheckConstraint(
+            "evaluation_label IN ('NORMAL', 'ABNORMAL')",
+            name="ck_scenarios_evaluation_label",
+        ),
     )
 
     code: Mapped[str] = mapped_column(Text, unique=True)
@@ -117,7 +148,9 @@ class SimulationRun(Record):
     __tablename__ = "simulation_runs"
     __table_args__ = (
         CheckConstraint("btrim(code) <> ''", name="ck_simulation_runs_code_present"),
-        CheckConstraint("defense_level BETWEEN 0 AND 3", name="ck_simulation_runs_defense_level"),
+        CheckConstraint(
+            "defense_level BETWEEN 0 AND 3", name="ck_simulation_runs_defense_level"
+        ),
         CheckConstraint(
             "(status = 'RUNNING' AND ended_at IS NULL) OR (status IN ('STOPPED', 'COMPLETED') "
             "AND ended_at IS NOT NULL AND ended_at >= started_at)",
@@ -141,18 +174,24 @@ class Event(Record):
         CheckConstraint("btrim(code) <> ''", name="ck_events_code_present"),
         CheckConstraint("btrim(event_type) <> ''", name="ck_events_event_type_present"),
         Index("ix_events_device_id_timestamp", "device_id", "timestamp"),
-        Index("ix_events_simulation_run_id_timestamp", "simulation_run_id", "timestamp"),
+        Index(
+            "ix_events_simulation_run_id_timestamp", "simulation_run_id", "timestamp"
+        ),
         Index("ix_events_file_asset_id", "file_asset_id"),
         Index("ix_events_zone_id", "zone_id"),
     )
 
     code: Mapped[str] = mapped_column(Text, unique=True)
-    simulation_run_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("simulation_runs.id"))
+    simulation_run_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("simulation_runs.id")
+    )
     device_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("devices.id"))
     source_ip: Mapped[IPv4Address | IPv6Address] = mapped_column(INET)
     event_type: Mapped[str] = mapped_column(Text)
     timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    file_asset_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("file_assets.id"))
+    file_asset_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("file_assets.id")
+    )
     zone_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("network_zones.id"))
     is_simulated: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
 
@@ -173,7 +212,9 @@ class Incident(Record):
     )
 
     code: Mapped[str] = mapped_column(Text, unique=True)
-    simulation_run_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("simulation_runs.id"))
+    simulation_run_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("simulation_runs.id")
+    )
     device_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("devices.id"))
     title: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text)
@@ -197,7 +238,9 @@ class Alert(Record):
 
     code: Mapped[str] = mapped_column(Text, unique=True)
     event_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("events.id"))
-    incident_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("incidents.id"))
+    incident_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("incidents.id")
+    )
     message: Mapped[str] = mapped_column(Text)
     risk_score: Mapped[int] = mapped_column(SmallInteger)
     severity: Mapped[str] = mapped_column(Text)
@@ -207,7 +250,9 @@ class SecurityPolicy(Record):
     __tablename__ = "security_policies"
     __table_args__ = (
         CheckConstraint("btrim(code) <> ''", name="ck_security_policies_code_present"),
-        CheckConstraint("defense_level BETWEEN 0 AND 3", name="ck_security_policies_defense_level"),
+        CheckConstraint(
+            "defense_level BETWEEN 0 AND 3", name="ck_security_policies_defense_level"
+        ),
     )
 
     code: Mapped[str] = mapped_column(Text, unique=True)
@@ -220,16 +265,26 @@ class ResponseAction(Record):
     __tablename__ = "response_actions"
     __table_args__ = (
         CheckConstraint("btrim(code) <> ''", name="ck_response_actions_code_present"),
-        CheckConstraint("action_type IN ('ISOLATE', 'RELEASE', 'RESTORE')", name="ck_response_actions_action_type"),
-        CheckConstraint("status IN ('PENDING', 'COMPLETED', 'FAILED')", name="ck_response_actions_status"),
+        CheckConstraint(
+            "action_type IN ('ISOLATE', 'RELEASE', 'RESTORE')",
+            name="ck_response_actions_action_type",
+        ),
+        CheckConstraint(
+            "status IN ('PENDING', 'COMPLETED', 'FAILED')",
+            name="ck_response_actions_status",
+        ),
         Index("ix_response_actions_incident_id", "incident_id"),
         Index("ix_response_actions_policy_id", "policy_id"),
         Index("ix_response_actions_device_id", "device_id"),
     )
 
     code: Mapped[str] = mapped_column(Text, unique=True)
-    incident_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("incidents.id"))
-    policy_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("security_policies.id"))
+    incident_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("incidents.id")
+    )
+    policy_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("security_policies.id")
+    )
     device_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("devices.id"))
     action_type: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text)
@@ -241,8 +296,12 @@ class Backup(Record):
         CheckConstraint("btrim(code) <> ''", name="ck_backups_code_present"),
         CheckConstraint("version > 0", name="ck_backups_positive_version"),
         CheckConstraint("sha256 ~ '^[0-9a-f]{64}$'", name="ck_backups_sha256"),
-        CheckConstraint("status IN ('AVAILABLE', 'RESTORED')", name="ck_backups_status"),
-        UniqueConstraint("file_asset_id", "version", name="uq_backups_file_asset_id_version"),
+        CheckConstraint(
+            "status IN ('AVAILABLE', 'RESTORED')", name="ck_backups_status"
+        ),
+        UniqueConstraint(
+            "file_asset_id", "version", name="uq_backups_file_asset_id_version"
+        ),
     )
 
     code: Mapped[str] = mapped_column(Text, unique=True)
