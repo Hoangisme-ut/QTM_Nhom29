@@ -1,10 +1,96 @@
 # CI/CD cho RansomShield Lab
 
-**Bản nháp Giai đoạn 0, chờ duyệt.** Nhánh triển khai là `feature/db-schema-api-skeleton`, PR #5 vào `main`. Mục tiêu là kiểm tra backend và publish image đã qua CI lên GHCR. Frontend chưa nằm trong pipeline.
+CI kiểm tra backend FastAPI trên PostgreSQL 16. CD publish image `ghcr.io/hoangisme-ut/qtm_nhom29/backend` sau khi CI của cùng commit đạt. Frontend chưa nằm trong pipeline.
 
-## Hiện trạng trên PR
+## Pipeline
 
-Tại commit `38ed6a2`, Test Backend đã đạt. Các check lỗi gồm bốn shard Playwright, phần tổng hợp Playwright, pre-commit và Compose. Log Compose dừng ở lần gọi `/health` với `curl: (56) Recv failure: Connection reset by peer`. Service db có healthcheck, api mới chỉ có điều kiện khởi động sau db. Smoke cần chờ HTTP 200 có thời hạn, kể cả khi kết nối đầu tiên bị reset. [PR #5](https://github.com/Hoangisme-ut/QTM_Nhom29/pull/5) · [Log Compose](https://github.com/Hoangisme-ut/QTM_Nhom29/actions/runs/49125304498/job/151115587085)
+```mermaid
+flowchart TD
+    PR[PR vào main] --> CI[ci.yml]
+    MAIN[Push main] --> CI
+    MAIN --> CD[cd.yml]
+    TAG[Push tag v*.*.*] --> CD
+    CD --> VERIFY[Gọi ci.yml trên SHA của push]
+    CI --> TESTS[lint, test, migration, smoke]
+    CI --> AUDIT[audit advisory]
+    VERIFY --> GATE{Bốn check bắt buộc đạt?}
+    VERIFY --> AUDIT
+    GATE -->|Có| IMAGE[Build và publish GHCR]
+    GATE -->|Không| STOP[Dừng publish]
+```
+
+`ci.yml` nhận pull_request vào main, push main và workflow_call. `cd.yml` nhận push main và tag khớp `v*.*.*`. Job verify gọi workflow trong cùng commit bằng đường dẫn tương đối. Publish phụ thuộc trực tiếp vào verify. Cách này kiểm tra được cả một tag chưa từng có CI trên main. Theo hai trigger đã chọn, một push main có hai lượt CI, một độc lập và một do CD gọi. Concurrency tách theo workflow gọi và ref để hủy run cũ mà hai lượt này vẫn chạy độc lập. [Reusable workflows trên GitHub](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows)
+
+| Check trên PR | Tiêu chí | Chặn merge khi được chọn trong ruleset |
+|---|---|---|
+| lint | Ruff check và format toàn backend, parse năm file YAML, actionlint cho hai workflow | Có |
+| test | Chạy đủ pytest bằng `python -m pytest -q` trong api | Có |
+| migration | Chạy riêng test tạo database sạch, upgrade head, alembic check, so tập 15 tên bảng, downgrade base và upgrade lại | Có |
+| smoke | HTTP 200 từ cổng host, đúng 15 thao tác OpenAPI, nhận JSON event qua WebSocket thực của Uvicorn | Có |
+| audit | Job riêng trên mọi trigger, chạy pip-audit trên backend/requirements.txt, ghi kết quả vào summary và log | Tùy chọn, `continue-on-error: true` |
+
+Ba job dùng Compose có runner độc lập. Mỗi job copy .env.example thành .env, build, chờ cả api và db healthy, in log khi lỗi và luôn chạy `docker compose down -v`. Healthcheck api gọi /health để chờ Uvicorn và kết nối DB. Điều này xử lý lỗi reset kết nối ở lần đầu gọi HTTP trên PR cũ. [Log Compose trước khi sửa](https://github.com/Hoangisme-ut/QTM_Nhom29/actions/runs/49125304498/job/151115587085)
+
+## Publish và quyền
+
+- Cả hai workflow mặc định có `contents: read`. Riêng publish có thêm `packages: write` và login GHCR bằng `github.actor` cùng `GITHUB_TOKEN` tự cấp. Repo không cần thêm PAT, secret hay variable.
+- Buildx dùng context backend và backend/Dockerfile. Cache build dùng `type=gha` khi đọc và ghi. Runner lint và audit dùng cache pip với khóa theo hash backend/requirements.txt và file requirements tương ứng của công cụ CI.
+- Mọi image nhận tag `sha-<short>`. Push main thêm `latest`. Ví dụ tag Git `v1.2.3` tạo tag image `1.2.3`. Metadata đã tắt chế độ tự gán latest cho SemVer. PR chỉ chạy kiểm tra. [Publish image lên GitHub Packages](https://docs.github.com/en/actions/tutorials/publish-packages/publish-docker-images)
+
+## Công cụ và phiên bản
+
+| Action | Release | SHA pin trong workflow |
+|---|---|---|
+| actions/checkout | v7.0.1 | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
+| actions/setup-python | v7.1.0 | `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0` |
+| docker/setup-buildx-action | v4.4.1 | `f87e5991a6d7451dcb8d9637bfbc97413f497069` |
+| docker/login-action | v4.8.0 | `8aa5831fb8d48d8f76594c7ddde61ae58019f550` |
+| docker/metadata-action | v6.2.0 | `dc802804100637a589fabce1cb79ff13a1411302` |
+| docker/build-push-action | v7.4.0 | `c3c9e263c25d99ce0380d002d59b67737d91b0dc` |
+
+Ruff 0.17.7 và PyYAML 6.0.3 ở scripts/requirements-lint.txt. pip-audit 2.10.1 ở scripts/requirements-audit.txt. actionlint 1.7.12 chạy qua image có digest `sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667`. Hook nhẹ dùng pre-commit-hooks v6.0.0, SHA `3e8a8703264a2f4a69428a0aa4dcb512790b2c8c`. Hook Ruff dùng cùng requirements với CI. Dependabot kiểm tra hằng tuần ba hệ sinh thái GitHub Actions, pip và Docker.
+
+## Chạy lại và đọc kết quả
+
+Tại gốc repo, dùng Bash (Git Bash trên Windows), Docker Compose và uv. Script mặc định chạy toàn bộ, dùng project tạm, cấp cổng host tự động và dọn volume test khi kết thúc.
+
+```bash
+bash scripts/ci-local.sh
+```
+
+Để chẩn đoán riêng, dùng các lệnh sau. Các lệnh test, migration và smoke dùng stack đã khởi động, lint và audit chạy độc lập.
+
+```bash
+bash scripts/ci-local.sh lint
+test -f .env || cp .env.example .env
+docker compose up -d --build --wait
+docker compose ps
+bash scripts/ci-local.sh test
+bash scripts/ci-local.sh migration
+bash scripts/ci-local.sh smoke
+bash scripts/ci-local.sh audit
+```
+
+Khi chạy từng bước, tạo .env từ .env.example nếu thư mục chưa có .env và dùng cùng cấu hình cho cả phiên. Nếu .env đã có cấu hình riêng, dùng `docker compose up -d --build --wait` để kiểm tra stack đó. Trong GitHub Actions, mở job đỏ rồi xem step đầu tiên thất bại. Với lỗi readiness, mở step logs và tìm trạng thái PostgreSQL, Alembic và Uvicorn. Với lỗi migration, log hiển thị revision và bước thuận/nghịch. Với audit, xem kết quả của step và bảng advisory trong log.
+
+## Kết quả kiểm tra local
+
+| Kiểm tra | Kết quả thực chạy |
+|---|---|
+| Format riêng trong commit c2dc383 | 11 file thay đổi. AST toàn bộ file .py của app và tests trong hai image có cùng SHA-256 `232ac06d50fcf2d9897ecc314e557ef0fbab0cb58130d3c77d8a5adcd2687e20`. Trước và sau commit đều đạt 23/23 test, gồm migration thuận/nghịch với revision 0001_ransomshield. |
+| lint | Ruff đạt, 31 file thuộc phạm vi formatter đạt. Cả năm file YAML parse được, hai workflow qua actionlint. |
+| test và migration | Pytest đạt 23/23, job migration chạy riêng đạt 1/1. Có một cảnh báo deprecation của Starlette TestClient dùng httpx. |
+| smoke | /health trả 200, OpenAPI có 15 thao tác, WebSocket gửi EVT-00001. |
+| audit | pip-audit báo “No known vulnerabilities found” tại thời điểm chạy trên Windows với Python 3.13. |
+| Tham chiếu template | Đã quét workflow và scripts cho tên Compose cũ, công cụ frontend và các script bị xóa. |
+
+Local kiểm tra được nội dung workflow và stack. Kết quả check trên PR cần đối chiếu ở SHA mới nhất. Quyền ghi GHCR, cache BuildKit và digest image cần một lượt CD thực trên main hoặc tag. [Checks của PR #5](https://github.com/Hoangisme-ut/QTM_Nhom29/pull/5/checks)
+
+## Thiết lập thủ công trên GitHub
+
+1. Trong Settings → Rules → Rulesets, sửa ruleset đang áp dụng cho main, bật **Require status checks to pass** và chọn `lint`, `test`, `migration`, `smoke` từ GitHub Actions sau khi chúng chạy lần đầu. Để audit ngoài danh sách bắt buộc. Tại lúc kiểm tra, main đã yêu cầu PR nhưng ruleset chưa có required status checks.
+2. Repo có visibility public, mặc định quyền workflow là read. Giữ quyền tối thiểu này. Khi phát hành, xác nhận chính sách repo hoặc tổ chức cho phép job publish ghi Packages. Với package đã tồn tại, kiểm tra **Package settings → Manage Actions access** để repo có quyền Write nếu cần. Quyết định visibility của package tại Packages theo đối tượng được phép pull.
+3. Sau khi merge main hoặc push tag phát hành, mở run CD, kiểm tra verify và publish, đối chiếu tag cùng digest tại Packages. Mọi thao tác phát hành và thay đổi ruleset thuộc quyền chủ repo.
 
 ## Kiểm kê toàn bộ .github tại commit 38ed6a2
 
@@ -34,53 +120,7 @@ Các đường dẫn dưới đây tính từ `.github/`. Có 21 file, gồm 15 
 | `workflows/test-docker-compose.yml` | Gộp rồi xóa | Chuyển kiểm tra HTTP sang smoke và thêm OpenAPI, WebSocket cùng bước chờ sẵn sàng. |
 | `workflows/zizmor.yml` | Xóa | Workflow độc lập của template tạo thêm check trên PR và xin quyền security-events. CI mới kiểm tra workflow bằng actionlint và pin action. |
 
-## Workflow đề xuất
-
-| File mới | Trigger | Jobs và điều kiện |
-|---|---|---|
-| `.github/workflows/ci.yml` | PR vào main, push lên main, workflow_call | lint, test, migration, smoke. Audit là advisory. Hủy run cũ theo caller và ref, tách nhóm CI trực tiếp và CI do CD gọi. |
-| `.github/workflows/cd.yml` | Push lên main hoặc tag khớp `v*.*.*` | verify gọi CI tại cùng commit, publish có `needs: verify`. Chỉ publish sau khi các check bắt buộc thành công. |
-
-Chọn `workflow_call` để cả tag mới cũng kiểm tra được chính commit sắp đóng gói. CD gọi workflow trong repo bằng đường dẫn tương đối và build cùng SHA. Với hai trigger push main đã yêu cầu, main chạy một lượt CI độc lập và một lượt do CD gọi. PR chỉ chạy CI. [Tài liệu GitHub về reusable workflows](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows)
-
-```mermaid
-flowchart TD
-    PR[PR vào main] --> CI[CI]
-    MAIN[Push main] --> CI
-    MAIN --> CD[CD]
-    TAG[Push tag phiên bản] --> CD
-    CD --> VERIFY[Gọi CI trên SHA của push]
-    CI --> JOBS[lint / test / migration / smoke]
-    VERIFY --> GATE{Bốn kiểm tra đạt?}
-    GATE -->|Có| IMAGE[Build và publish GHCR]
-    GATE -->|Không| STOP[Dừng publish]
-```
-
-| Job | Cách chạy và tiêu chí |
-|---|---|
-| lint | Python 3.13, Ruff dùng chung phiên bản ở local, CI và hook. Chạy `ruff check backend`, `ruff format --check backend`, kiểm tra YAML và actionlint cho hai workflow. |
-| test | Copy .env.example vào .env trên runner mới, Compose up với build, chờ api sẵn sàng rồi chạy `docker compose exec -T api python -m pytest -q`. Giữ đủ 23 test hiện tại. |
-| migration | Dùng riêng job có tên migration để đọc log trực tiếp. Chạy `pytest -q -s tests/test_migrations.py` trong api. Test hiện tại tạo DB PostgreSQL rỗng, upgrade head, so khớp đủ 15 tên bảng, alembic check, downgrade base rồi upgrade lại. |
-| smoke | Trên stack đã build, kiểm tra HTTP 200 chính xác tại /health, đọc /openapi.json và đếm đúng 15 phương thức REST. Mở ws://127.0.0.1:8000/ws/events với timeout, xác minh JSON của ít nhất một event qua Uvicorn. |
-| audit | Chạy pip-audit trên backend/requirements.txt và ghi kết quả vào job summary. Đề xuất dùng ma trận lint/audit trong ci.yml. Trên push hoặc khi CD gọi CI, audit là job riêng với continue-on-error. Trên PR, ma trận chỉ tạo lint, kèm bước audit advisory bên trong lint. Như vậy PR chỉ hiển thị bốn tên check yêu cầu. |
-| publish | Build context backend, dùng backend/Dockerfile, Buildx và cache type=gha. Login bằng github.actor và GITHUB_TOKEN. Metadata tạo tag sha ngắn, latest chỉ trên main, SemVer cho tag phiên bản. Tắt latest tự sinh từ SemVer. Image là `ghcr.io/hoangisme-ut/qtm_nhom29/backend`. |
-
-Các job Compose in log khi lỗi và luôn dọn stack cùng volume bằng `if: always()`. Script local dùng project Compose tạm cùng cổng loopback khả dụng để bước dọn chỉ ảnh hưởng dữ liệu của lần kiểm thử. Dùng cấu hình mẫu trong môi trường test. Cache pip cho công cụ cài trên runner có khóa phụ thuộc vào hash của backend/requirements.txt và khai báo dev. Cache build image CD dùng BuildKit.
-
-## Quyền, công cụ và file ngoài .github
-
-- Hai workflow mặc định dùng `contents: read`. Chỉ job publish có thêm `packages: write`. Dùng GITHUB_TOKEN tự cấp cho run, không cần tạo PAT, secret hoặc repository variable. Quyền ghi package và visibility được kiểm tra trên GitHub khi publish lần đầu. [Hướng dẫn GitHub về publish image](https://docs.github.com/en/actions/tutorials/publish-packages/publish-docker-images)
-- Actions dự kiến gồm actions/checkout, actions/setup-python, docker/setup-buildx-action, docker/login-action, docker/metadata-action và docker/build-push-action. Khi triển khai sẽ đối chiếu từng release với SHA 40 ký tự, pin SHA, ghi comment phiên bản và lập bảng phiên bản thực dùng. Công cụ dev dự kiến gồm Ruff, pip-audit, actionlint và trình kiểm tra YAML. Giữ các thư viện runtime của backend.
-- Sửa .pre-commit-config.yaml và pyproject.toml gốc. Giữ Ruff cùng hook nhẹ cho YAML, TOML, khoảng trắng và cuối file. Bỏ các hook Bun, frontend SDK, uv.lock, bot release cùng cấu hình dev thuần template đã hết người dùng.
-- Thay scripts/test.sh và scripts/test-local.sh bằng scripts/ci-local.sh. Dọn scripts/generate-client.sh cùng hai script release trong scripts/ sau khi kiểm tra caller. README bổ sung badge CI và liên kết tới tài liệu này.
-- Sau khi triển khai, kiểm tra tham chiếu cũ trong workflow và scripts, phân biệt tên cũ compose.yml với tên hợp lệ docker-compose.yml. Chạy actionlint, parse YAML và chạy từng job local. Sau push kiểm tra các check **trên head mới** của PR #5. Chỉ GitHub xác nhận cache của runner, quyền GHCR và digest đã publish. Branch protection nếu còn yêu cầu context cũ sẽ cần quản trị viên cập nhật. Workflow dùng pull_request_target ở nhánh đích cũng có thể còn hiệu lực trước khi main nhận thay đổi.
-
-## Giả định và điểm cần duyệt
-
-- Ruff 0.17.7 chạy chỉ đọc trên 31 file Python hiện tại. Bộ lint tối thiểu E4/E7/E9/F đạt. Kiểm tra định dạng báo **11 file cần format**, gồm revision 0001, models, schemas, sample_data, năm module API và hai file test. Quy định giữ nguyên các file này xung đột với việc yêu cầu format toàn backend và đạt ngay trên PR.
-- **Đề xuất xin phép đúng một commit chỉ định dạng 11 file trên bằng Ruff.** Sẽ kiểm tra AST trước/sau và chạy lại pytest cùng migration. Nếu cần giữ nguyên byte của backend, phương án còn lại là duyệt ngoại lệ format có phạm vi rõ, chỉ áp dụng format bắt buộc cho file mới hoặc file thay đổi về sau. Phương án đó chưa đạt tiêu chí format toàn backend trên commit hiện tại.
-- Bốn check bắt buộc là lint, test, migration và smoke. Audit luôn được ghi nhận và không chặn merge. Việc push nhánh cập nhật #5 thuộc giai đoạn sau khi duyệt. Việc merge main, tạo tag phát hành và đổi cài đặt repo do chủ repo quyết định.
 
 ## Mở rộng: deploy
 
-Ở giai đoạn sau, máy LAB có thể lấy image theo digest đã publish bằng Docker Compose. Chủ repo sẽ chọn cơ chế SSH hoặc pull trực tiếp, tài khoản đọc package và cách rollback trước khi bổ sung bước triển khai.
+Máy LAB có thể dùng Docker Compose pull image theo digest sau một lần publish đã xác minh. Khi bổ sung triển khai, chọn SSH hoặc pull trên máy LAB, cấp quyền đọc package nếu cần và giữ digest bản trước để rollback.
