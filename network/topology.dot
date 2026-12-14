@@ -1,0 +1,50 @@
+graph lab {
+  graph [rankdir=TB, fontname="DejaVu Sans", fontsize=12, nodesep=0.35, ranksep=0.8,
+         label="QTM-Nhom29 Ransomware Defense Lab\nFirewall r1 (vai trò pfSense) chặn mặc định giữa các VLAN", labelloc=t];
+  node [fontname="DejaVu Sans", fontsize=10, shape=box, style="rounded,filled", fillcolor=white];
+  edge [fontname="DejaVu Sans", fontsize=9];
+  r1 [label="r1\nRouter/Firewall\n(iptables, default deny)", shape=box3d, fillcolor="#fecaca"];
+  s1 [label="s1\nOVS switch (access)", shape=box, fillcolor="#e5e7eb"];
+  s2 [label="s2\nOVS switch (core)", shape=box, fillcolor="#e5e7eb"];
+  subgraph cluster_v10 {
+    label="VLAN 10 - USERS - máy trạm nhân viên\n192.168.10.0/24  gw 192.168.10.1";
+    style="rounded,filled"; fillcolor="#dbeafe"; color="#9ca3af";
+    pc01 [label="pc01\n192.168.10.10\nPC-01 máy trạm giả lập sự cố"];
+    pc02 [label="pc02\n192.168.10.11\nPC-02 máy trạm bình thường"];
+  }
+  subgraph cluster_v20 {
+    label="VLAN 20 - SERVERS - File Server, Security Server (API)\n192.168.20.0/24  gw 192.168.20.1";
+    style="rounded,filled"; fillcolor="#dcfce7"; color="#9ca3af";
+    fs01 [label="fs01\n192.168.20.10\nFile Server (SMB 445)"];
+    sec01 [label="sec01\n192.168.20.20\nSecurity Server: backend FastAPI (8000)"];
+  }
+  subgraph cluster_v30 {
+    label="VLAN 30 - BACKUP - máy chủ sao lưu (vùng được bảo vệ)\n192.168.30.0/24  gw 192.168.30.1";
+    style="rounded,filled"; fillcolor="#fef3c7"; color="#9ca3af";
+    bk01 [label="bk01\n192.168.30.10\nBackup Server (SSH 22, MinIO 9000/9001)"];
+  }
+  subgraph cluster_v40 {
+    label="VLAN 40 - QUARANTINE - cô lập máy nghi nhiễm\n192.168.40.0/24  gw 192.168.40.1";
+    style="rounded,filled"; fillcolor="#fee2e2"; color="#9ca3af";
+    style="rounded,filled,dashed"; color="#dc2626"; penwidth=2;
+    q_40 [label="(trống)\nmáy nghi nhiễm được chuyển vào đây\ndải 192.168.40.100–192.168.40.199", style="dashed,rounded"];
+  }
+  subgraph cluster_v50 {
+    label="VLAN 50 - ADMIN - máy quản trị / SOC Dashboard\n192.168.50.0/24  gw 192.168.50.1";
+    style="rounded,filled"; fillcolor="#ede9fe"; color="#9ca3af";
+    adm01 [label="adm01\n192.168.50.10\nAdmin PC"];
+  }
+  pc01 -- s1 [label="access 10"];
+  pc02 -- s1 [label="access 10"];
+  fs01 -- s2 [label="access 20"];
+  sec01 -- s2 [label="access 20"];
+  bk01 -- s2 [label="access 30"];
+  adm01 -- s2 [label="access 50"];
+  s1 -- s2 [label="trunk 802.1Q\n10,40", penwidth=2.5];
+  r1 -- s2 [label="r1-v10\n192.168.10.1", color="#b91c1c"];
+  r1 -- s2 [label="r1-v20\n192.168.20.1", color="#b91c1c"];
+  r1 -- s2 [label="r1-v30\n192.168.30.1", color="#b91c1c"];
+  r1 -- s2 [label="r1-v40\n192.168.40.1", color="#b91c1c"];
+  r1 -- s2 [label="r1-v50\n192.168.50.1", color="#b91c1c"];
+  q_40 -- s1 [style=dashed, label="isolate"];
+}

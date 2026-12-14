@@ -1,0 +1,41 @@
+Chain INPUT (policy DROP 4 packets, 288 bytes)
+num   pkts bytes target     prot opt in     out     source               destination         
+1        0     0 ACCEPT     0    --  lo     *       0.0.0.0/0            0.0.0.0/0           
+2        1    84 ACCEPT     0    --  *      *       0.0.0.0/0            0.0.0.0/0            ctstate RELATED,ESTABLISHED
+3        0     0 DROP       0    --  *      *       0.0.0.0/0            0.0.0.0/0            ctstate INVALID
+4        1    84 ACCEPT     1    --  *      *       192.168.10.0/24      0.0.0.0/0            /* R01 */
+5        0     0 ACCEPT     1    --  *      *       192.168.20.0/24      0.0.0.0/0            /* R01 */
+6        0     0 ACCEPT     1    --  *      *       192.168.30.0/24      0.0.0.0/0            /* R01 */
+7        0     0 ACCEPT     1    --  *      *       192.168.50.0/24      0.0.0.0/0            /* R01 */
+8        0     0 ACCEPT     6    --  *      *       192.168.50.0/24      0.0.0.0/0            multiport dports 22,443 /* R02 */
+9        4   288 LOG        0    --  *      *       0.0.0.0/0            0.0.0.0/0            limit: avg 20/min burst 5 LOG flags 0 level 4 prefix "QTM-DROP default-input "
+
+Chain FORWARD (policy DROP 6 packets, 360 bytes)
+num   pkts bytes target     prot opt in     out     source               destination         
+1       48  2664 ACCEPT     0    --  *      *       0.0.0.0/0            0.0.0.0/0            ctstate RELATED,ESTABLISHED
+2        0     0 DROP       0    --  *      *       0.0.0.0/0            0.0.0.0/0            ctstate INVALID
+3        1    60 ACCEPT     6    --  *      *       192.168.40.0/24      192.168.20.20        multiport dports 8000 /* Q01 */
+4        1    60 ACCEPT     6    --  *      *       192.168.50.10        192.168.40.0/24      multiport dports 22 /* Q02 */
+5        7   492 LOG        0    --  *      *       192.168.40.0/24      0.0.0.0/0            /* Q03 */ limit: avg 20/min burst 5 LOG flags 0 level 4 prefix "QTM-DROP Q03 "
+6        8   576 DROP       0    --  *      *       192.168.40.0/24      0.0.0.0/0            /* Q03 */
+7        2   120 LOG        0    --  *      *       0.0.0.0/0            192.168.40.0/24      /* Q04 */ limit: avg 20/min burst 5 LOG flags 0 level 4 prefix "QTM-DROP Q04 "
+8        2   120 DROP       0    --  *      *       0.0.0.0/0            192.168.40.0/24      /* Q04 */
+9        1    60 ACCEPT     6    --  *      *       192.168.30.10        192.168.20.10        multiport dports 22,445 /* B01 */
+10       1    60 ACCEPT     6    --  *      *       192.168.50.10        192.168.30.10        multiport dports 22,9000,9001 /* B02 */
+11       0     0 ACCEPT     6    --  *      *       192.168.30.0/24      192.168.20.20        multiport dports 8000 /* B03 */
+12       8   528 LOG        0    --  *      *       192.168.10.0/24      192.168.30.0/24      /* B04 */ limit: avg 20/min burst 5 LOG flags 0 level 4 prefix "QTM-DROP B04 "
+13       8   528 DROP       0    --  *      *       192.168.10.0/24      192.168.30.0/24      /* B04 */
+14       2   120 LOG        0    --  *      *       192.168.20.0/24      192.168.30.0/24      /* B04 */ limit: avg 20/min burst 5 LOG flags 0 level 4 prefix "QTM-DROP B04 "
+15       2   120 DROP       0    --  *      *       192.168.20.0/24      192.168.30.0/24      /* B04 */
+16       3   180 ACCEPT     6    --  *      *       192.168.10.0/24      192.168.20.10        multiport dports 445 /* U01 */
+17       1    60 ACCEPT     6    --  *      *       192.168.10.0/24      192.168.20.20        multiport dports 8000 /* U03 */
+18       0     0 ACCEPT     6    --  *      *       192.168.20.0/24      192.168.20.20        multiport dports 8000 /* U03 */
+19       1    84 ACCEPT     1    --  *      *       192.168.10.0/24      192.168.20.0/24      /* U04 */
+20       0     0 ACCEPT     6    --  *      *       192.168.50.0/24      192.168.10.0/24      multiport dports 22 /* M01 */
+21       1    60 ACCEPT     6    --  *      *       192.168.50.0/24      192.168.20.0/24      multiport dports 22 /* M01 */
+22       0     0 ACCEPT     6    --  *      *       192.168.50.0/24      192.168.30.0/24      multiport dports 22 /* M01 */
+23       0     0 ACCEPT     1    --  *      *       192.168.50.0/24      0.0.0.0/0            /* M02 */
+24       6   360 LOG        0    --  *      *       0.0.0.0/0            0.0.0.0/0            limit: avg 20/min burst 5 LOG flags 0 level 4 prefix "QTM-DROP default-forward "
+
+Chain OUTPUT (policy ACCEPT 2 packets, 168 bytes)
+num   pkts bytes target     prot opt in     out     source               destination         
