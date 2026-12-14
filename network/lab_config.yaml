@@ -1,8 +1,9 @@
 # Phân hoạch VLAN và địa chỉ IP của lab mạng (Network LAB, tuần 1).
 # Mọi script trong network/ đọc file này; sửa ở đây là đủ, không hardcode IP ở nơi khác.
-#
+#   Quy ước:
 #   - Theo docs/RansomShield_Lab.md mục 2.1 và backend/app/sample_data.py: subnet 192.168.<VLAN>.0/24.
 #   - .1: gateway (cổng của router/firewall r1); .10–.99: thiết bị cố định; .100–.199: dải cấp phát (DHCP).
+#   - Tên host ngắn (≤ 6 ký tự) vì Linux giới hạn tên interface 15 ký tự
 
 lab:
   name: QTM-Nhom29 Ransomware Defense Lab

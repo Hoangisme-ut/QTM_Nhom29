@@ -30,7 +30,7 @@ Trên Windows/macOS: dùng VM Ubuntu (VirtualBox/VMware) hoặc VM Mininet chín
 # 1. Kiểm tra cấu hình + chính sách offline (nhanh, không cần root)
 cd network && python3 -m pytest -q && cd ..
 
-# 2. Dựng lab, chạy toàn bộ tes qua 3 giai đoạn, ghi network/results/
+# 2. Dựng lab, chạy toàn bộ test qua 3 giai đoạn, ghi network/results/
 sudo python3 network/topology.py --test
 
 # 3. Mở CLI để demo tay
