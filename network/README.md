@@ -30,7 +30,7 @@ Trên Windows/macOS: dùng VM Ubuntu (VirtualBox/VMware) hoặc VM Mininet chín
 # 1. Kiểm tra cấu hình + chính sách offline (nhanh, không cần root)
 cd network && python3 -m pytest -q && cd ..
 
-# 2. Dựng lab, chạy toàn bộ 29 test qua 3 giai đoạn, ghi network/results/
+# 2. Dựng lab, chạy toàn bộ tes qua 3 giai đoạn, ghi network/results/
 sudo python3 network/topology.py --test
 
 # 3. Mở CLI để demo tay
@@ -58,6 +58,6 @@ Nếu báo lỗi kiểu *"openvswitch kernel module not loaded"* (container, WSL
 - **Default deny** giữa các VLAN, stateful; luật quarantine đặt đầu tiên.
 - **Backup chỉ PULL**: không máy trạm/máy chủ nào mở được kết nối tới VLAN 30; bk01 tự kéo dữ liệu từ fs01.
 - **Cô lập** (`isolate`): đổi tag cổng access sang VLAN 40, cấp IP trong dải quarantine, xoá conntrack.
-  Máy bị cô lập chỉ còn gửi telemetry tới `soc01:8000` và nhận SSH điều tra từ `adm01`.
+  Máy bị cô lập chỉ còn gửi telemetry tới `sec01:8000` và nhận SSH điều tra từ `adm01`.
 
 Chi tiết và bảng luật: [`docs/Architecture.md`](../docs/Architecture.md#kiến-trúc-mạng).

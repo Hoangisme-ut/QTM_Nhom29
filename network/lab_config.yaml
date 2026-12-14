@@ -1,10 +1,8 @@
 # Phân hoạch VLAN và địa chỉ IP của lab mạng (Network LAB, tuần 1).
 # Mọi script trong network/ đọc file này; sửa ở đây là đủ, không hardcode IP ở nơi khác.
 #
-# Quy ước:
-#   - Mỗi VLAN một subnet /24 dạng 192.168.<VLAN>.0/24, gateway là .1 (cổng của router/firewall r1).
-#   - .10–.49: máy chủ / thiết bị cố định; .50–.99: máy trạm; .100–.199: dải cấp phát (DHCP) cho VLAN đó.
-#   - Tên host ngắn (≤ 6 ký tự) vì Linux giới hạn tên interface 15 ký tự.
+#   - Theo docs/RansomShield_Lab.md mục 2.1 và backend/app/sample_data.py: subnet 192.168.<VLAN>.0/24.
+#   - .1: gateway (cổng của router/firewall r1); .10–.99: thiết bị cố định; .100–.199: dải cấp phát (DHCP).
 
 lab:
   name: QTM-Nhom29 Ransomware Defense Lab
@@ -20,7 +18,7 @@ vlans:
 
   - id: 20
     name: servers
-    label: SERVERS - File Server, DNS/AD
+    label: SERVERS - File Server, Security Server (API)
     subnet: 192.168.20.0/24
     gateway: 192.168.20.1
     dhcp_pool: [192.168.20.100, 192.168.20.199]
@@ -42,7 +40,7 @@ vlans:
 
   - id: 50
     name: mgmt
-    label: MGMT/SOC - backend giám sát, máy quản trị
+    label: ADMIN - máy quản trị / SOC Dashboard
     subnet: 192.168.50.0/24
     gateway: 192.168.50.1
     dhcp_pool: [192.168.50.100, 192.168.50.199]
