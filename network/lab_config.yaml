@@ -2,7 +2,7 @@
 # Mọi script trong network/ đọc file này; sửa ở đây là đủ, không hardcode IP ở nơi khác.
 #
 # Quy ước:
-#   - Mỗi VLAN một subnet /24 dạng 10.10.<VLAN>.0/24, gateway là .1 (cổng của router/firewall r1).
+#   - Mỗi VLAN một subnet /24 dạng 192.168.<VLAN>.0/24, gateway là .1 (cổng của router/firewall r1).
 #   - .10–.49: máy chủ / thiết bị cố định; .50–.99: máy trạm; .100–.199: dải cấp phát (DHCP) cho VLAN đó.
 #   - Tên host ngắn (≤ 6 ký tự) vì Linux giới hạn tên interface 15 ký tự.
 
@@ -14,38 +14,38 @@ vlans:
   - id: 10
     name: users
     label: USERS - máy trạm nhân viên
-    subnet: 10.10.10.0/24
-    gateway: 10.10.10.1
-    dhcp_pool: [10.10.10.100, 10.10.10.199]
+    subnet: 192.168.10.0/24
+    gateway: 192.168.10.1
+    dhcp_pool: [192.168.10.100, 192.168.10.199]
 
   - id: 20
     name: servers
     label: SERVERS - File Server, DNS/AD
-    subnet: 10.10.20.0/24
-    gateway: 10.10.20.1
-    dhcp_pool: [10.10.20.100, 10.10.20.199]
+    subnet: 192.168.20.0/24
+    gateway: 192.168.20.1
+    dhcp_pool: [192.168.20.100, 192.168.20.199]
 
   - id: 30
     name: backup
     label: BACKUP - máy chủ sao lưu (vùng được bảo vệ)
-    subnet: 10.10.30.0/24
-    gateway: 10.10.30.1
-    dhcp_pool: [10.10.30.100, 10.10.30.199]
+    subnet: 192.168.30.0/24
+    gateway: 192.168.30.1
+    dhcp_pool: [192.168.30.100, 192.168.30.199]
 
   - id: 40
     name: quarantine
     label: QUARANTINE - cô lập máy nghi nhiễm
-    subnet: 10.10.40.0/24
-    gateway: 10.10.40.1
-    dhcp_pool: [10.10.40.100, 10.10.40.199]
+    subnet: 192.168.40.0/24
+    gateway: 192.168.40.1
+    dhcp_pool: [192.168.40.100, 192.168.40.199]
     quarantine: true          # VLAN dùng để cô lập; chính sách xem policies.yaml
 
   - id: 50
     name: mgmt
     label: MGMT/SOC - backend giám sát, máy quản trị
-    subnet: 10.10.50.0/24
-    gateway: 10.10.50.1
-    dhcp_pool: [10.10.50.100, 10.10.50.199]
+    subnet: 192.168.50.0/24
+    gateway: 192.168.50.1
+    dhcp_pool: [192.168.50.100, 192.168.50.199]
 
 # Router/firewall trung tâm (đóng vai pfSense). Mỗi VLAN một cổng nối vào core switch.
 router:
@@ -64,15 +64,10 @@ trunks:
     vlans: [10, 40]         # VLAN 40 phải đi qua trunk để máy trạm bị cô lập vẫn nằm trên s1
 
 hosts:
-  # VLAN 10 - USERS
-  - {name: pc01, vlan: 10, ip: 10.10.10.51, switch: s1, role: "PC-01 máy trạm (máy chạy trình mô phỏng ransomware)"}
-  - {name: pc02, vlan: 10, ip: 10.10.10.52, switch: s1, role: "PC-02 máy trạm"}
-  - {name: pc03, vlan: 10, ip: 10.10.10.53, switch: s1, role: "PC-03 máy trạm"}
-  # VLAN 20 - SERVERS
-  - {name: fs01, vlan: 20, ip: 10.10.20.10, switch: s2, role: "File Server (SMB 445)"}
-  - {name: dc01, vlan: 20, ip: 10.10.20.11, switch: s2, role: "DNS/AD (53)"}
-  # VLAN 30 - BACKUP
-  - {name: bk01, vlan: 30, ip: 10.10.30.10, switch: s2, role: "Backup Server (SSH 22, MinIO 9000/9001)"}
-  # VLAN 50 - MGMT/SOC
-  - {name: soc01, vlan: 50, ip: 10.10.50.10, switch: s2, role: "SOC: backend FastAPI + PostgreSQL (8000)"}
-  - {name: adm01, vlan: 50, ip: 10.10.50.20, switch: s2, role: "Máy quản trị"}
+  # Khớp docs/RansomShield_Lab.md mục 2.1 và backend/app/sample_data.py
+  - {name: pc01, vlan: 10, ip: 192.168.10.10, switch: s1, role: "PC-01 máy trạm giả lập sự cố"}
+  - {name: pc02, vlan: 10, ip: 192.168.10.11, switch: s1, role: "PC-02 máy trạm bình thường"}
+  - {name: fs01, vlan: 20, ip: 192.168.20.10, switch: s2, role: "File Server (SMB 445)"}
+  - {name: sec01, vlan: 20, ip: 192.168.20.20, switch: s2, role: "Security Server: backend FastAPI (8000)"}
+  - {name: bk01, vlan: 30, ip: 192.168.30.10, switch: s2, role: "Backup Server (SSH 22, MinIO 9000/9001)"}
+  - {name: adm01, vlan: 50, ip: 192.168.50.10, switch: s2, role: "Admin PC"}

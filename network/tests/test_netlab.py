@@ -68,7 +68,7 @@ def test_iptables_ruleset_is_default_deny():
     text = render_iptables(POL)
     assert ":FORWARD DROP" in text and ":INPUT DROP" in text
     assert text.rstrip().endswith("COMMIT")
-    assert "-A FORWARD -s 10.10.40.0/24 -d 0.0.0.0/0 -m comment" in text
+    assert "-A FORWARD -s 192.168.40.0/24 -d 0.0.0.0/0 -m comment" in text
 
 
 def test_markdown_lists_every_rule():
@@ -79,10 +79,10 @@ def test_markdown_lists_every_rule():
 
 @pytest.mark.parametrize("mutate,message", [
     (lambda c: c["hosts"].append(dict(c["hosts"][0], name="pc09")), "already used"),
-    (lambda c: c["hosts"][0].update(ip="10.10.20.99"), "not in VLAN"),
-    (lambda c: c["vlans"][1].update(subnet="10.10.10.0/24", gateway="10.10.10.1",
-                                    dhcp_pool=["10.10.10.100", "10.10.10.199"]), "overlap"),
-    (lambda c: c["hosts"][0].update(ip="10.10.10.150"), "DHCP pool"),
+    (lambda c: c["hosts"][0].update(ip="192.168.20.99"), "not in VLAN"),
+    (lambda c: c["vlans"][1].update(subnet="192.168.10.0/24", gateway="192.168.10.1",
+                                    dhcp_pool=["192.168.10.100", "192.168.10.199"]), "overlap"),
+    (lambda c: c["hosts"][0].update(ip="192.168.10.150"), "DHCP pool"),
     (lambda c: c["trunks"][0].update(vlans=[10]), "quarantine VLAN 40 is not trunked"),
     (lambda c: c["trunks"][0].update(vlans=[40]), "VLAN 10 is not trunked"),
 ])

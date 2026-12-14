@@ -37,7 +37,7 @@ sudo python3 network/topology.py --test
 sudo python3 network/topology.py
 mininet> pc01 ping -c2 fs01          # được (U04)
 mininet> pc01 ping -c2 bk01          # bị chặn (B04)
-mininet> isolate pc01                # pc01 -> VLAN 40, IP 10.10.40.100
+mininet> isolate pc01                # pc01 -> VLAN 40, IP 192.168.40.100
 mininet> fwtest isolated             # chạy bộ test giai đoạn cô lập
 mininet> release pc01
 mininet> fwrules                     # luật + bộ đếm gói trên firewall r1
@@ -52,7 +52,7 @@ Nếu báo lỗi kiểu *"openvswitch kernel module not loaded"* (container, WSL
 
 ## Thiết kế
 
-- **5 VLAN** `10.10.<VLAN>.0/24`, gateway `.1` trên r1: 10 USERS, 20 SERVERS, 30 BACKUP, 40 QUARANTINE, 50 MGMT/SOC.
+- **5 VLAN** `192.168.<VLAN>.0/24`, gateway `.1` trên r1: 10 USERS, 20 SERVERS, 30 BACKUP, 40 QUARANTINE, 50 MGMT/SOC.
 - **s1** (access, khu máy trạm) nối **s2** (core) bằng trunk 802.1Q mang VLAN 10 và 40.
 - **r1** là router/firewall (đóng vai pfSense), mỗi VLAN một cổng vào s2; iptables sinh tự động từ `policies.yaml`.
 - **Default deny** giữa các VLAN, stateful; luật quarantine đặt đầu tiên.

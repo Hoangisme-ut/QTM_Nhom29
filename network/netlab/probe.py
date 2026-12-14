@@ -1,7 +1,7 @@
 """Tiny TCP listener/connector used by the connectivity tests inside Mininet hosts.
 
     python3 probe.py listen 22 445 8000      # accept and close on each port (runs forever)
-    python3 probe.py connect 10.10.20.10 445 # exit 0 = connected, 1 = refused, 2 = timeout
+    python3 probe.py connect 192.168.20.10 445 # exit 0 = connected, 1 = refused, 2 = timeout
 """
 
 from __future__ import annotations
